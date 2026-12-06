@@ -28,6 +28,7 @@ export interface PerformanceInsightResult {
     reliability: PillarScore
   }
   totalIssues: number
+  scoreImpactingIssues: number
   highSeverityCount: number
   ttfbIssuesCount: number
   uncompressedCount: number
@@ -51,11 +52,21 @@ function interpolateScore(good: number, poor: number, val: number): number {
   return Math.round(((poor - val) / (poor - good)) * 100)
 }
 
+function goodTtfbThreshold(isLoopback: boolean): number {
+  return isLoopback ? 500 : 200
+}
+
+function isCompressedForScoring(contentEncoding: string): boolean {
+  const encoding = contentEncoding.toLowerCase()
+  return ['gzip', 'br', 'zstd', 'deflate'].some((coding) => encoding.includes(coding))
+}
+
 export function analyzeHarPerformance(entries: NormalizedEntry[]): PerformanceInsightResult {
   const issues: PerformanceIssue[] = []
   let highSeverityCount = 0
   let ttfbIssuesCount = 0
   let uncompressedCount = 0
+  let scoreImpactingIssues = 0
 
   const httpEntries: NormalizedEntry[] = []
 
@@ -64,10 +75,12 @@ export function analyzeHarPerformance(entries: NormalizedEntry[]): PerformanceIn
       continue
     }
     httpEntries.push(e)
+    const isLoopback = isLoopbackHost(e.url.host)
 
     // 1. High TTFB check (> 300ms)
     if (e.timings.wait >= 300) {
       ttfbIssuesCount++
+      if (e.timings.wait >= goodTtfbThreshold(isLoopback)) scoreImpactingIssues++
       const isExtreme = e.timings.wait >= 1000
       if (isExtreme) highSeverityCount++
       issues.push({
@@ -123,7 +136,8 @@ export function analyzeHarPerformance(entries: NormalizedEntry[]): PerformanceIn
       encodingHeader.includes('zstd')
 
     if (isTextMime && e.transferSize >= 10_000 && !isCompressed && e.status === 200) {
-      const isLocalhost = isLoopbackHost(e.url.host)
+      const isLocalhost = isLoopback
+      if (!isLoopback && !isCompressedForScoring(encodingHeader)) scoreImpactingIssues++
       // On localhost, dev servers intentionally disable compression for build performance
       const severity = isLocalhost ? 'info' : 'high'
       if (!isLocalhost) highSeverityCount++
@@ -176,6 +190,7 @@ export function analyzeHarPerformance(entries: NormalizedEntry[]): PerformanceIn
         },
       },
       totalIssues: issues.length,
+      scoreImpactingIssues: 0,
       highSeverityCount,
       ttfbIssuesCount,
       uncompressedCount,
@@ -189,7 +204,7 @@ export function analyzeHarPerformance(entries: NormalizedEntry[]): PerformanceIn
 
   for (const e of httpEntries) {
     const isLoopback = isLoopbackHost(e.url.host)
-    const goodThreshold = isLoopback ? 500 : 200
+    const goodThreshold = goodTtfbThreshold(isLoopback)
     const tolerableThreshold = isLoopback ? 2000 : 800
     const wait = Math.max(0, e.timings.wait)
 
@@ -249,15 +264,9 @@ export function analyzeHarPerformance(entries: NormalizedEntry[]): PerformanceIn
         // Dev server builds intentionally omit compression for HMR velocity
         compressedBytes += e.transferSize
       } else {
-        const encoding = (
+        const encoding =
           e.responseHeaders.find((h) => h.name.toLowerCase() === 'content-encoding')?.value || ''
-        ).toLowerCase()
-        if (
-          encoding.includes('gzip') ||
-          encoding.includes('br') ||
-          encoding.includes('zstd') ||
-          encoding.includes('deflate')
-        ) {
+        if (isCompressedForScoring(encoding)) {
           compressedBytes += e.transferSize
         }
       }
@@ -331,6 +340,7 @@ export function analyzeHarPerformance(entries: NormalizedEntry[]): PerformanceIn
       },
     },
     totalIssues: issues.length,
+    scoreImpactingIssues: score === 100 ? 0 : scoreImpactingIssues,
     highSeverityCount,
     ttfbIssuesCount,
     uncompressedCount,

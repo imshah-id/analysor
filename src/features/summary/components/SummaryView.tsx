@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { BarChart3, CheckCircle2 } from 'lucide-react'
+import { BarChart3, CheckCircle2, CircleAlert, Lightbulb } from 'lucide-react'
 import { jumpToFilter, loadFiles, selectEntry, useActiveHar, useCompareHar, useStore } from '../../../store'
 import { formatClock, formatRelative, formatBytes, formatMs } from '../../../shared/lib/format'
 import { analyzeHarPerformance } from '../lib/insights'
@@ -65,6 +65,8 @@ export function SummaryView() {
     )
   }
   const { har } = active
+  const { scoreImpactingIssues } = insights
+  const suggestions = insights.totalIssues - scoreImpactingIssues
 
   const jump = (group: string, key: string) => {
     switch (group) {
@@ -133,10 +135,24 @@ export function SummaryView() {
               Reliability {insights.pillars.reliability.score}
             </span>
           </div>
-          <span className="text-xs text-text-dim flex items-center gap-1">
-            <CheckCircle2 className="h-3 w-3 text-ok" />
-            {insights.totalIssues === 0 ? 'Optimal' : `${insights.totalIssues} issue(s) detected`}
-          </span>
+          {scoreImpactingIssues > 0 && (
+            <span className="text-xs text-text-dim flex items-center gap-1">
+              <CircleAlert aria-hidden="true" className="h-3 w-3 text-warn" />
+              {scoreImpactingIssues} scoring {scoreImpactingIssues === 1 ? 'issue' : 'issues'}
+            </span>
+          )}
+          {suggestions > 0 && (
+            <span className="text-xs text-text-dim flex items-center gap-1">
+              <Lightbulb aria-hidden="true" className="h-3 w-3" />
+              {suggestions} {suggestions === 1 ? 'suggestion' : 'suggestions'}
+            </span>
+          )}
+          {insights.totalIssues === 0 && insights.score === 100 && (
+            <span className="text-xs text-text-dim flex items-center gap-1">
+              <CheckCircle2 aria-hidden="true" className="h-3 w-3 text-ok" />
+              Optimal
+            </span>
+          )}
         </div>
 
         <div className="flex items-center gap-2">

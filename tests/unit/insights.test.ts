@@ -71,11 +71,24 @@ describe('performance bottleneck analyzer', () => {
 
     const result = analyzeHarPerformance([slowEntry])
 
-    expect(result.totalIssues).toBeGreaterThan(0)
+    expect(result.totalIssues).toBe(4)
+    expect(result.scoreImpactingIssues).toBe(2)
     expect(result.ttfbIssuesCount).toBe(1)
     expect(result.uncompressedCount).toBe(1)
     expect(result.highSeverityCount).toBeGreaterThan(0)
     expect(result.score).toBeLessThan(100)
+  })
+
+  it('counts a local TTFB finding below the scoring threshold as a suggestion', () => {
+    const entry = makeEntry({
+      time: 100,
+      url: { protocol: 'http', host: 'localhost', port: '3000', pathname: '/', search: '', full: 'http://localhost:3000/' },
+      timings: { wait: 350, dns: 0, ssl: 0, connect: 0, send: 0, receive: 0, blocked: 0 },
+    })
+    const result = analyzeHarPerformance([entry])
+    expect(result.score).toBe(100)
+    expect(result.totalIssues).toBe(1)
+    expect(result.scoreImpactingIssues).toBe(0)
   })
 
   it('gives 100 score for fast, compressed entries', () => {
@@ -138,6 +151,7 @@ describe('performance bottleneck analyzer', () => {
     expect(result.uncompressedCount).toBe(1)
     expect(result.highSeverityCount).toBe(0)
     expect(result.issues[0].severity).toBe('info')
+    expect(result.scoreImpactingIssues).toBe(0)
     expect(result.score).toBe(100)
     expect(result.grade).toBe('A')
     expect(result.pillars).toBeDefined()

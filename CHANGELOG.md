@@ -16,6 +16,8 @@ Add a line under **Unreleased** in every pull request, written for someone who u
 
 ### Fixed
 
+- The Summary separates score-impacting issues from suggestions, so informational findings no longer conflict with a perfect performance score.
+
 - `analysor view` opens an edited capture even when its filename and size stay the same.
 
 ## [1.1.0] - 2026-11-28
